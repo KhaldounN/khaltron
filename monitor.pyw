@@ -111,6 +111,8 @@ def main():
         root.deiconify()  # without a tray, a hidden window could never be shown again
     root.iconphoto(True, ImageTk.PhotoImage(icon_image(64)))
     listen(port, app)
+    from monitor import usagelog
+    usagelog.start()  # minute-by-minute CPU/RAM/GPU history for the Claude Work Log dashboard
     runner.wake()  # a planned queue left from before (the PC restarted) carries on
     root.mainloop()
 
