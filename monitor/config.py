@@ -1,4 +1,4 @@
-"""Settings: defaults here, overridden by config.json in the project folder (only the keys you put there).
+﻿"""Settings: defaults here, overridden by config.json in the project folder (only the keys you put there).
 
 The defaults work on any Windows PC. config.json is your own (it is not in the repository), for example:
     {"scheduled_tasks": ["Khaltron 9000", "My nightly backup"], "low_memory_mb": 2000}"""
@@ -63,6 +63,7 @@ DEFAULTS = {
     "mode_check_seconds": 15,
     "dev_sound": True,              # development mode's start-up sound (assets/khaltron-dev-mode.wav) and volume
     "dev_sound_volume": 0.8,
+    "analytics_days": 30,          # how many days the Analytics page covers
     "port": 59126,                 # a second launch tells the first window to show itself through this port
 }
 

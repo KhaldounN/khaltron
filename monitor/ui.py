@@ -245,10 +245,15 @@ class App:
         if HAS_BOOK:
             menu.add_command(label="Open the Book Analyzer results folder",
                              command=lambda: self.open_path(BOOK / "results"))
+        menu.add_command(label="Analytics: open the last 30 days", command=self.open_analytics)
         menu.add_command(label="Refresh now", command=self.wake.set)
         start["menu"] = menu
         start.pack(side="right")
         ttk.Button(top, text="Hide to tray", command=self.hide).pack(side="right", padx=6)
+        # analytics: builds a page of the last 30 days (Claude's work, CPU/GPU, idle time, jobs) and opens it
+        self.analytics_busy = False
+        self.analytics_buttons = [ttk.Button(top, text="Analytics", command=self.open_analytics)]
+        self.analytics_buttons[0].pack(side="right")
         # auto gaming mode: gaming mode switches itself on when a game starts, off when it closes
         self.auto_var = tk.BooleanVar(value=autogame.enabled())
         ttk.Checkbutton(top, text="Auto gaming mode", variable=self.auto_var,
@@ -413,6 +418,27 @@ class App:
         except Exception as error:  # noqa: BLE001
             self.results.put(("message", f"Development mode check failed: {error}"))
 
+    def open_analytics(self):
+        """Build the analytics page (Claude's work, CPU/GPU, idle time, background jobs) and open it in the browser.
+        Reading the conversation files takes ~10 s, so it runs on its own thread; a second click meanwhile waits."""
+        if self.analytics_busy:
+            return
+        self.analytics_busy = True
+        for button in self.analytics_buttons:
+            button.configure(text="Building...", state="disabled")
+        self.status.configure(text="Building analytics for the last 30 days...")
+
+        def work():
+            try:
+                from monitor import analytics
+                path = analytics.build(CONFIG.get("analytics_days", 30))
+                self.results.put(("message", f"Analytics opened in your browser ({path.name})."))
+            except Exception as error:  # noqa: BLE001 - shown to the user, never fatal
+                self.results.put(("error", f"Could not build the analytics page:\n\n{error}"))
+            finally:
+                self.results.put(("analytics_done", None))
+        threading.Thread(target=work, name="analytics", daemon=True).start()
+
     def poll(self):
         try:
             while True:
@@ -437,6 +463,12 @@ class App:
                     self.set_lite(not self.lite_on)
                 elif kind == "devmode":
                     self.toggle_dev()
+                elif kind == "analytics":
+                    self.open_analytics()
+                elif kind == "analytics_done":
+                    self.analytics_busy = False
+                    for button in self.analytics_buttons:
+                        button.configure(text="Analytics", state="normal")
                 elif kind == "auto_gaming":
                     self.set_auto_gaming(not autogame.enabled())
                 elif kind == "show":

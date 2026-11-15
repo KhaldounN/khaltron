@@ -111,15 +111,66 @@ def run(entry: dict) -> None:
         handle.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')}  finished, exit code {code}\n")
 
 
+INTERRUPTED = ("interrupted: it ended while the runner was restarted, so its result is unknown. Check its log, "
+               "or run it again")
+
+
+def exit_code_of(pid, started=None):
+    """Wait for a process this runner did not start (an earlier runner did) and return its exit code. None when it
+    can't be known: it already ended, its number now belongs to another program, or this isn't Windows.
+
+    Windows keeps a process's exit code for anyone holding a handle to it, so a handle opened while it still runs
+    is enough; psutil can't do this for a process that isn't our child."""
+    if sys.platform != "win32" or not pid or not alive(pid):
+        return None
+    try:
+        import psutil
+        if started and abs(psutil.Process(pid).create_time() - started) > 60:
+            return None  # the number was given to another program after the job ended
+    except Exception:  # noqa: BLE001 - psutil missing, the process just ended, access denied
+        return None
+    import ctypes
+    kernel32 = ctypes.windll.kernel32
+    kernel32.OpenProcess.restype = ctypes.c_void_p
+    handle = kernel32.OpenProcess(0x1000 | 0x00100000, False, pid)  # QUERY_LIMITED_INFORMATION | SYNCHRONIZE
+    if not handle:
+        return None
+    try:
+        kernel32.WaitForSingleObject(ctypes.c_void_p(handle), 0xFFFFFFFF)  # until it ends
+        code = ctypes.c_ulong()
+        if kernel32.GetExitCodeProcess(ctypes.c_void_p(handle), ctypes.byref(code)):
+            return code.value
+        return None
+    finally:
+        kernel32.CloseHandle(ctypes.c_void_p(handle))
+
+
 def adopt(entry: dict) -> None:
-    """A job left running by an earlier runner (it was ended, or the PC logged off): wait for it to end."""
-    while alive(entry.get("pid")):
+    """A job left running by an earlier runner (it was ended, or the PC logged off): wait for it to end.
+
+    Its real exit code is read when the job is still running (exit_code_of). When it had already ended, nobody saw
+    how: it is recorded as FAILED, "interrupted", so it can be run again. (Until 2026-11-15 such jobs were marked
+    done: two stage-2 batches cut off by restarts on 2026-11-13 showed "done" with 45 books never analysed.)"""
+    code = exit_code_of(entry.get("pid"), entry.get("started"))
+    while alive(entry.get("pid")):  # (only when the exit code couldn't be read: wait the old way)
         time.sleep(2)
     with planned.edit() as entries:
         now = next((e for e in entries if e["id"] == entry["id"]), {})
         if now.get("state") in (RUNNING, planned.STOPPING):
-            now.update(state=STOPPED if now["state"] == planned.STOPPING else DONE, finished=time.time(),
-                       step="exit code unknown (the runner was restarted while it ran)")
+            if now["state"] == planned.STOPPING:
+                now.update(state=STOPPED, finished=time.time(), step="")
+            elif code is None:
+                now.update(state=FAILED, finished=time.time(), step=INTERRUPTED)
+            else:
+                now.update(state=DONE if code == 0 else FAILED, finished=time.time(), exit_code=code, step="")
+    if entry.get("log"):
+        try:
+            Path(entry["log"]).parent.mkdir(parents=True, exist_ok=True)
+            with open(entry["log"], "a", encoding="utf-8") as handle:
+                handle.write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S')}  "
+                             + (f"finished, exit code {code}\n" if code is not None else "INTERRUPTED (result unknown)\n"))
+        except OSError:
+            pass  # a note in the log is a nicety: never stop the runner over it
 
 
 def main() -> None:

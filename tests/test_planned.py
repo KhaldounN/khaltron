@@ -90,3 +90,30 @@ def test_jobq_add_works_without_the_double_dash(state_dir, capsys):
     import jobq
     jobq.main(["add", "--name", "No dash", "--after", "previous", PY, "-u", "script.py", "--style", "x"])
     assert planned.load()[0]["command"] == [PY, "-u", "script.py", "--style", "x"]
+
+
+def _orphan(state_dir, pid, started):
+    """A job an earlier runner left in 'running' (it was restarted while the job ran)."""
+    job_id = planned.add("orphan", [PY, "-c", "pass"], cwd=str(state_dir))
+    planned.update(job_id, state="running", pid=pid, started=started)
+    return next(e for e in planned.load() if e["id"] == job_id)
+
+
+def test_an_adopted_job_still_running_keeps_its_real_exit_code(state_dir):
+    """2026-11-15: a restarted runner used to mark every job it took over as done. Now it reads the real code."""
+    import subprocess
+    import time
+    process = subprocess.Popen([PY, "-c", "import time; time.sleep(1.5); raise SystemExit(4)"])
+    entry = _orphan(state_dir, process.pid, time.time())
+    runner.adopt(entry)
+    process.wait()
+    after = next(e for e in planned.load() if e["id"] == entry["id"])
+    assert after["state"] == "failed" and after["exit_code"] == 4
+
+
+def test_an_adopted_job_that_already_ended_is_interrupted_not_done(state_dir):
+    import time
+    entry = _orphan(state_dir, 4_000_000, time.time())  # no process has this number
+    runner.adopt(entry)
+    after = next(e for e in planned.load() if e["id"] == entry["id"])
+    assert after["state"] == "failed" and after["step"].startswith("interrupted")

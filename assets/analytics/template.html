@@ -1,0 +1,507 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khaltron Analytics</title>
+<!-- Built by monitor/analytics.py, which fills in the data, the d3 library and the two fonts. -->
+<style>
+@font-face{font-family:"Orbitron";src:url(data:font/ttf;base64,FONT_ORBITRON) format("truetype");font-weight:400 900}
+@font-face{font-family:"JetBrains Mono";src:url(data:font/ttf;base64,FONT_MONO) format("truetype")}
+/* Khaltron 9000's own tokens (monitor/theme.py): one dark HUD look, cyan accent, red only for alerts */
+:root{
+  color-scheme:dark;
+  --bg:#05070A;--panel:#0A0E14;--raised:#121821;--line:#1B2631;--text:#F2F7FB;--muted:#93A5B6;--dim:#4F5D6B;
+  --laser:#35E0FF;--laser-dark:#0E5566;--amber:#FBBF24;--violet:#A78BFA;--red:#FF7A7A;
+  --c-busy:#35E0FF;--c-you:#167489;--c-idle:#1F2A36;--c-cpu:#FBBF24;--c-gpu:#A78BFA;
+  --display:"Orbitron","Segoe UI",sans-serif;--mono:"JetBrains Mono",Consolas,monospace;--sans:"Segoe UI",system-ui,sans-serif;
+  --s-cap:12px;--s-body:14px;--s-head:16px;--s-title:26px;--r:6px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--text);font:var(--s-body)/1.5 var(--sans)}
+.wl{max-width:1180px;margin:0 auto;padding-block:28px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));display:flex;flex-direction:column;gap:30px}
+.wl-head{display:flex;flex-direction:column;gap:10px;border-bottom:1px solid var(--line);padding-bottom:20px}
+.wl-eyebrow{font:600 11px var(--mono);letter-spacing:.18em;color:var(--laser);text-transform:uppercase}
+.wl-title{font:700 var(--s-title)/1.15 var(--display);letter-spacing:.06em;margin:0;text-wrap:balance}
+.wl-take{margin:0;max-width:75ch;color:var(--text)}
+.wl-take b{font-family:var(--mono);font-weight:400;color:var(--laser)}
+.wl-meta{font:var(--s-cap) var(--mono);color:var(--dim)}
+.wl-controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select,.wl-btn{font:var(--s-cap) var(--mono);color:var(--text);background-color:var(--raised);border:1px solid var(--line);border-radius:var(--r);padding:7px 12px}
+select{padding-right:28px}
+.wl-btn{cursor:pointer}.wl-btn:hover,select:hover{border-color:var(--laser-dark)}
+select:focus-visible,.wl-btn:focus-visible,.wl-hit:focus-visible{outline:2px solid var(--laser);outline-offset:2px}
+.wl-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.wl-tile{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.wl-tile .lab{font:600 10.5px var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.wl-tile .val{font:400 24px var(--mono);font-variant-numeric:tabular-nums;color:var(--text)}
+.wl-tile .val small{font-size:13px;color:var(--muted)}
+.wl-tile .sub{font-size:var(--s-cap);color:var(--dim)}
+.wl-tile.accent .val{color:var(--laser)}
+.wl-sec{display:flex;flex-direction:column;gap:8px;min-width:0}
+.wl-sec h2{font:600 13px var(--display);letter-spacing:.12em;text-transform:uppercase;margin:0;color:var(--text)}
+.wl-note{font-size:var(--s-cap);color:var(--muted);margin:0;max-width:80ch}
+.wl-chart{position:relative;min-height:200px}
+.wl-chart svg{display:block;overflow:visible}
+.wl-chart text{fill:var(--muted);font:11px var(--mono)}
+.wl-tip{position:absolute;pointer-events:none;background:var(--raised);border:1px solid var(--laser-dark);box-shadow:0 6px 24px rgba(0,0,0,.5);border-radius:var(--r);padding:7px 10px;font:var(--s-cap)/1.5 var(--mono);white-space:nowrap;z-index:3}
+.wl-tip .t{color:var(--laser)}.wl-tip .m{color:var(--muted)}
+.wl-legend{display:flex;flex-wrap:wrap;gap:14px;font-size:var(--s-cap);color:var(--muted)}
+.wl-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.wl-two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:30px}
+.wl-proj{display:flex;flex-direction:column;gap:8px}
+.wl-prow{display:grid;grid-template-columns:minmax(110px,170px) 1fr auto;gap:10px;align-items:center;font-size:var(--s-cap)}
+.wl-prow .bar{height:10px;border-radius:2px}
+.wl-prow .v{font-family:var(--mono);color:var(--muted);text-align:right;min-width:10ch}
+.wl-table-wrap{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);max-height:520px;overflow-y:auto}
+.wl-table{width:100%;border-collapse:collapse;font-size:var(--s-cap)}
+.wl-table th,.wl-table td{text-align:left;padding:7px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+.wl-table th{position:sticky;top:0;background:var(--raised);color:var(--muted);font:600 10.5px var(--mono);letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+.wl-table td.num,.wl-table th.num{text-align:right;font-family:var(--mono)}
+.wl-table td.when{white-space:nowrap;font-family:var(--mono);color:var(--muted)}
+.wl-pill{display:inline-block;padding:1px 7px;border-radius:99px;font:10.5px var(--mono);border:1px solid var(--line);color:var(--muted)}
+.wl-pill.bad{border-color:var(--red);color:var(--red)}
+.wl-hit{cursor:pointer}
+.wl-empty{font-size:var(--s-cap);color:var(--dim);padding:18px 0}
+details{font-size:var(--s-cap);color:var(--muted)}
+details summary{cursor:pointer;color:var(--text)}
+details ul{padding-left:1.2em;max-width:80ch}
+code{font-family:var(--mono);color:var(--laser)}
+</style>
+</head>
+<body>
+<div class="wl">
+  <header class="wl-head">
+    <span class="wl-eyebrow">Khaltron 9000 // analytics</span>
+    <h1 class="wl-title">Work and PC usage</h1>
+    <p class="wl-take" data-scope="all">Over the last <b data-draw="ndays">—</b> days Claude worked <b data-draw="kpi" data-field="busy_h">—</b> hours across <b data-draw="kpi" data-field="active_days">—</b> active days. The busiest day was <b data-draw="topday">—</b>, and most of the time went to <b data-draw="topproj">—</b>.</p>
+    <p class="wl-take" data-scope="day" hidden>On <b data-draw="scope">—</b> Claude worked <b data-draw="kpi" data-field="busy_h">—</b> hours, you were engaged for <b data-draw="kpi" data-field="engaged_h">—</b> hours, and most of it went to <b data-draw="topproj">—</b>.</p>
+    <div class="wl-controls">
+      <select id="day-select" data-draw="daypick" aria-label="Pick a day"></select>
+      <button class="wl-btn" id="day-prev" type="button" title="Day before">◀</button>
+      <button class="wl-btn" id="day-next" type="button" title="Day after">▶</button>
+      <button class="wl-btn" id="day-all" type="button" data-scope="day" hidden>Show all days</button>
+    </div>
+    <span class="wl-meta" data-draw="generated">—</span>
+  </header>
+
+  <div class="wl-tiles">
+    <div class="wl-tile accent"><span class="lab">Claude busy</span><span class="val"><span data-draw="kpi" data-field="busy_h">—</span> <small>h</small></span><span class="sub">Claude working on your prompts</span></div>
+    <div class="wl-tile"><span class="lab">Engaged</span><span class="val"><span data-draw="kpi" data-field="engaged_h">—</span> <small>h</small></span><span class="sub">Busy + your reading and typing</span></div>
+    <div class="wl-tile"><span class="lab">Idle</span><span class="val"><span data-draw="kpi" data-field="idle_h">—</span> <small>h</small></span><span class="sub">Breaks inside the working day</span></div>
+    <div class="wl-tile"><span class="lab">Prompts</span><span class="val" data-draw="kpi" data-field="prompts">—</span><span class="sub">Messages you sent</span></div>
+    <div class="wl-tile"><span class="lab">Sessions</span><span class="val" data-draw="kpi" data-field="sessions">—</span><span class="sub">Separate conversations</span></div>
+    <div class="wl-tile"><span class="lab">Tool calls</span><span class="val" data-draw="kpi" data-field="tool_calls">—</span><span class="sub">Files read, commands, edits</span></div>
+    <div class="wl-tile"><span class="lab">Background jobs</span><span class="val" data-draw="jobkpi">—</span><span class="sub" data-draw="jobkpi-sub">—</span></div>
+    <div class="wl-tile"><span class="lab">CPU load</span><span class="val" data-draw="loadkpi" data-k="cpu">—</span><span class="sub" data-draw="loadkpi-sub" data-k="cpu">—</span></div>
+    <div class="wl-tile"><span class="lab">GPU load</span><span class="val" data-draw="loadkpi" data-k="gpu">—</span><span class="sub" data-draw="loadkpi-sub" data-k="gpu">—</span></div>
+  </div>
+
+  <section class="wl-sec" id="days">
+    <h2>Hours per day</h2>
+    <p class="wl-note">Click a day to open it. Idle is the short breaks (under 2 hours) between stretches of work.</p>
+    <div class="wl-legend"><span><i style="background:var(--c-busy)"></i>Claude busy</span><span><i style="background:var(--c-you)"></i>You reading and typing</span><span><i style="background:var(--c-idle)"></i>Idle</span></div>
+    <div class="wl-chart" data-draw="days"></div>
+  </section>
+
+  <section class="wl-sec" id="minutes" data-scope="day" hidden>
+    <h2>PC load minute by minute, <span data-draw="scope">—</span></h2>
+    <p class="wl-note">Lines: CPU and GPU load each minute. Shaded bands: background jobs that were running.</p>
+    <div class="wl-legend"><span><i style="background:var(--c-cpu)"></i>CPU %</span><span><i style="background:var(--c-gpu)"></i>GPU %</span><span><i style="background:var(--laser-dark)"></i>Background job</span></div>
+    <div class="wl-chart" data-draw="minutes"></div>
+  </section>
+
+  <section class="wl-sec" id="hours">
+    <h2>Through the day, <span data-draw="scope">—</span></h2>
+    <p class="wl-note" data-scope="all">Bars: Claude's busy minutes in each hour, averaged over active days. Lines: average CPU and GPU load.</p>
+    <p class="wl-note" data-scope="day" hidden>Bars: Claude's busy minutes in each hour. Lines: CPU and GPU load.</p>
+    <div class="wl-legend"><span><i style="background:var(--c-busy)"></i>Claude busy (minutes)</span><span><i style="background:var(--c-cpu)"></i>CPU %</span><span><i style="background:var(--c-gpu)"></i>GPU %</span></div>
+    <div class="wl-chart" data-draw="hours"></div>
+  </section>
+
+  <section class="wl-sec" id="heat">
+    <h2>When we work</h2>
+    <p class="wl-note">Each square is one hour. Brighter means Claude was busy more of that hour. Click a row to open that day.</p>
+    <div class="wl-chart" data-draw="heat"></div>
+  </section>
+
+  <div class="wl-two">
+    <section class="wl-sec" id="projects">
+      <h2>What Claude worked on</h2>
+      <p class="wl-note">Each prompt is filed under the project it talks about, or under the one before it when it names none.</p>
+      <div class="wl-proj" data-draw="proj"></div>
+    </section>
+    <section class="wl-sec" id="jobkinds">
+      <h2>What the PC analysed</h2>
+      <p class="wl-note">Background jobs Khaltron saw, grouped by kind, with the hours they ran.</p>
+      <div class="wl-proj" data-draw="jobkinds"></div>
+    </section>
+  </div>
+
+  <section class="wl-sec" id="jobs">
+    <h2>Background jobs, <span data-draw="scope">—</span></h2>
+    <div class="wl-table-wrap">
+      <table class="wl-table">
+        <thead><tr><th>Started</th><th>Ended</th><th>Job</th><th>Kind</th><th class="num">Minutes</th><th>Result</th></tr></thead>
+        <tbody data-draw="jobtable"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="wl-sec" id="sessions">
+    <h2>Conversations with Claude, <span data-draw="scope">—</span></h2>
+    <div class="wl-table-wrap">
+      <table class="wl-table">
+        <thead><tr><th>Day</th><th>Start</th><th>End</th><th>Title</th><th>Project</th><th class="num">Prompts</th><th class="num">Busy min</th><th class="num">Tool calls</th></tr></thead>
+        <tbody data-draw="sess"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details>
+    <summary>How the time is counted</summary>
+    <ul>
+      <li><strong>Claude busy</strong>: from each prompt you send until Claude's last step of that turn. A silence of 10 minutes or more inside a turn counts as waiting on a background job, not working.</li>
+      <li><strong>Engaged</strong>: Claude busy plus the gaps under 15 minutes where you read the answer and typed the next prompt.</li>
+      <li><strong>Idle</strong>: breaks between engaged stretches that last under 2 hours. A longer gap means you were away, so it isn't counted.</li>
+      <li>Conversations running side by side are merged, so an hour never holds more than 60 busy minutes.</li>
+      <li><strong>CPU and GPU</strong>: Khaltron records them every minute while it runs (since 14 Nov 2026, 23:15). Hours without Khaltron running show no line.</li>
+      <li><strong>Background jobs</strong>: the finished jobs in Khaltron's history (Book Analyzer analyses, library runs, planned jobs). Khaltron keeps the most recent ones only.</li>
+      <li>Sources: Claude Code's conversation files (<code>~/.claude/projects</code>), <code>state/usage</code> and <code>state/history.json</code>. Built by <code>monitor/analytics.py</code>; nothing leaves this PC.</li>
+    </ul>
+  </details>
+</div>
+
+<script>/*D3*/</script>
+<script>
+/* A small stand-in for the online dashboard's "dash" helper, so the same drawing code runs in this offline file. */
+window.DATA = /*DATA*/null;
+(function () {
+  const calcs = {}, draws = {};
+  let ready = false;
+  const run = (name) => {
+    const fn = draws[name];
+    if (!fn) return;
+    document.querySelectorAll(`[data-draw="${name}"]`).forEach((el) => { if (!el.closest('[hidden]')) fn(el); });
+  };
+  window.dash = {
+    data(id) {
+      if (window.DATA && id in window.DATA) return {status: 'ok', data: window.DATA[id]};
+      const c = calcs[id];
+      if (c) { if (!('v' in c)) c.v = c.fn(...c.inputs.map((i) => window.dash.data(i).data)); return {status: 'ok', data: c.v}; }
+      return {status: 'missing', data: []};
+    },
+    calc(id, o) { calcs[id] = o; },
+    draw(name, fn) { if (fn) draws[name] = fn; if (ready) run(name); },
+    start() { ready = true; Object.keys(draws).forEach(run); },
+    redrawAll() { Object.keys(draws).forEach(run); },
+  };
+  let width = window.innerWidth;
+  window.addEventListener('resize', () => {
+    if (Math.abs(window.innerWidth - width) < 8) return;
+    width = window.innerWidth;
+    clearTimeout(window.__rz); window.__rz = setTimeout(() => window.dash.redrawAll(), 150);
+  });
+})();
+</script>
+
+<script>
+const WL = window.WL = {day: null};
+WL.parse = d3.timeParse('%Y-%m-%d');
+WL.fmtDay = (d) => d3.timeFormat('%a %-d %b')(WL.parse(d));
+WL.num = (v) => (v === null || v === undefined || v === '') ? null : +v;
+WL.activeDays = () => DATA.daily.filter((r) => +r.prompts > 0).map((r) => r.date);
+WL.setDay = (d) => {
+  WL.day = d || null;
+  document.querySelectorAll('[data-scope=all]').forEach((e) => { e.hidden = !!WL.day; });
+  document.querySelectorAll('[data-scope=day]').forEach((e) => { e.hidden = !WL.day; });
+  dash.redrawAll();
+};
+WL.step = (dir) => {
+  const days = DATA.daily.map((r) => r.date);
+  if (!WL.day) { WL.setDay(days[days.length - 1]); return; }
+  const i = days.indexOf(WL.day) + dir;
+  if (i >= 0 && i < days.length) WL.setDay(days[i]);
+};
+WL.tip = (el) => { const t = document.createElement('div'); t.className = 'wl-tip'; t.hidden = true; el.appendChild(t); return t; };
+WL.showTip = (el, tip, ev, title, lines) => {
+  tip.replaceChildren();
+  const h = document.createElement('div'); h.className = 't'; h.textContent = title; tip.appendChild(h);
+  lines.forEach((l) => { const d = document.createElement('div'); d.className = 'm'; d.textContent = l; tip.appendChild(d); });
+  tip.hidden = false;
+  const [px, py] = d3.pointer(ev, el);
+  tip.style.left = Math.max(0, Math.min(el.clientWidth - tip.offsetWidth, px + 12)) + 'px';
+  tip.style.top = Math.max(0, py - tip.offsetHeight - 10) + 'px';
+};
+WL.grid = (g) => { g.select('.domain').remove(); g.selectAll('line').style('stroke', 'var(--line)'); };
+WL.colors = ['#35E0FF', '#FBBF24', '#A78BFA', '#34D399', '#F472B6', '#7FE9FF', '#FB923C', '#93A5B6', '#60A5FA'];
+/* jobs that ran on a day (any overlap), and how many minutes of them fell inside it */
+WL.jobsOn = (day) => DATA.jobs.filter((j) => !day || (j.start.slice(0, 10) <= day && j.end.slice(0, 10) >= day));
+WL.jobMinutesIn = (j, day) => {
+  const a = new Date(j.start.replace(' ', 'T')), b = new Date(j.end.replace(' ', 'T'));
+  if (!day) return (b - a) / 60000;
+  const d0 = WL.parse(day), d1 = new Date(d0.getTime() + 864e5);
+  return Math.max(0, (Math.min(b, d1) - Math.max(a, d0)) / 60000);
+};
+WL.jobKind = (j) => j.name.startsWith('Analyze ') ? 'Book analysis' : (j.source || 'Other');
+document.getElementById('day-all').addEventListener('click', () => WL.setDay(null));
+document.getElementById('day-prev').addEventListener('click', () => WL.step(-1));
+document.getElementById('day-next').addEventListener('click', () => WL.step(1));
+document.addEventListener('keydown', (e) => {
+  if (e.target.closest('select')) return;
+  if (e.key === 'ArrowLeft') WL.step(-1); else if (e.key === 'ArrowRight') WL.step(1); else if (e.key === 'Escape') WL.setDay(null);
+});
+
+dash.calc('summary', {
+  inputs: ['daily', 'sessions'],
+  fn: (daily, sessions) => {
+    const h = (m) => Math.round(m / 6) / 10;
+    const row = (scope, rs, n) => ({
+      scope, busy_h: h(d3.sum(rs, (r) => +r.busy_min)), engaged_h: h(d3.sum(rs, (r) => +r.engaged_min)),
+      idle_h: h(d3.sum(rs, (r) => +r.idle_min)), prompts: d3.sum(rs, (r) => +r.prompts), sessions: n,
+      tool_calls: d3.sum(rs, (r) => +r.tool_calls), active_days: rs.filter((r) => +r.prompts > 0).length,
+    });
+    return [row('all', daily, sessions.length), ...daily.map((r) => row(r.date, [r], +r.sessions))];
+  },
+});
+dash.calc('projmix', {
+  inputs: ['projects'],
+  fn: (projects) => {
+    const out = [];
+    const add = (scope, rs) => d3.rollups(rs, (v) => ({busy_h: Math.round(d3.sum(v, (r) => +r.busy_min) / 6) / 10, prompts: d3.sum(v, (r) => +r.prompts)}), (r) => r.project)
+      .forEach(([project, v]) => out.push({scope, project, ...v}));
+    add('all', projects);
+    d3.groups(projects, (r) => r.date).forEach(([d, v]) => add(d, v));
+    return out;
+  },
+});
+
+dash.draw('generated', (el) => { el.textContent = `Built ${DATA.generated} · press ◀ ▶ (or the arrow keys) to step through days, Esc for all days`; });
+dash.draw('ndays', (el) => { el.textContent = DATA.days; });
+dash.draw('daypick', (sel) => {
+  const days = WL.activeDays().reverse();
+  if (WL.day && !days.includes(WL.day)) days.unshift(WL.day);
+  sel.replaceChildren(new Option(`All ${DATA.days} days`, ''), ...days.map((d) => new Option(WL.fmtDay(d), d)));
+  sel.value = WL.day || '';
+  sel.onchange = () => WL.setDay(sel.value || null);
+});
+dash.draw('kpi', (el) => {
+  const r = dash.data('summary').data.find((x) => x.scope === (WL.day || 'all'));
+  const v = r ? r[el.getAttribute('data-field')] : null;
+  el.textContent = v == null ? '—' : d3.format(',')(v);
+});
+dash.draw('scope', (el) => { el.textContent = WL.day ? WL.fmtDay(WL.day) : `last ${DATA.days} days`; });
+dash.draw('topday', (el) => {
+  const top = d3.greatest(DATA.daily, (r) => +r.busy_min);
+  el.textContent = top && +top.busy_min ? `${WL.fmtDay(top.date)} (${d3.format('.1f')(+top.busy_min / 60)} hours)` : '—';
+});
+dash.draw('topproj', (el) => {
+  const top = d3.greatest(dash.data('projmix').data.filter((r) => r.scope === (WL.day || 'all')), (r) => r.busy_h);
+  el.textContent = top ? top.project : 'nothing';
+});
+dash.draw('jobkpi', (el) => {
+  const js = WL.jobsOn(WL.day);
+  el.replaceChildren(String(js.length));
+});
+dash.draw('jobkpi-sub', (el) => {
+  const mins = d3.sum(WL.jobsOn(WL.day), (j) => WL.jobMinutesIn(j, WL.day));
+  el.textContent = `${d3.format('.1f')(mins / 60)} h of analysis and jobs`;
+});
+WL.loadRows = () => {
+  const mins = DATA.minutes;
+  if (WL.day) return mins[WL.day] || [];
+  return Object.values(mins).flat();
+};
+dash.draw('loadkpi', (el) => {
+  const k = el.getAttribute('data-k') === 'cpu' ? 1 : 2;
+  const v = WL.loadRows().map((r) => r[k]).filter((x) => x !== null);
+  el.replaceChildren();
+  if (!v.length) { el.textContent = '—'; return; }
+  el.append(d3.format('.0f')(d3.mean(v)));
+  const s = document.createElement('small'); s.textContent = ' % avg'; el.appendChild(s);
+});
+dash.draw('loadkpi-sub', (el) => {
+  const k = el.getAttribute('data-k') === 'cpu' ? 1 : 2;
+  const v = WL.loadRows().map((r) => r[k]).filter((x) => x !== null);
+  el.textContent = v.length ? `peak ${d3.format('.0f')(d3.max(v))}% · ${d3.format('.1f')(v.length / 60)} h recorded` : 'Not recorded (Khaltron was off, or before 14 Nov)';
+});
+
+WL.bars = (el, rows, colorOf) => {
+  el.replaceChildren();
+  if (!rows.length) { const p = document.createElement('div'); p.className = 'wl-empty'; p.textContent = 'Nothing here for this day.'; el.appendChild(p); return; }
+  const max = d3.max(rows, (r) => r.value) || 1;
+  rows.forEach((r, i) => {
+    const row = document.createElement('div'); row.className = 'wl-prow';
+    const name = document.createElement('span'); name.textContent = r.name;
+    const track = document.createElement('div');
+    const bar = document.createElement('div'); bar.className = 'bar';
+    bar.style.width = Math.max(1, 100 * r.value / max) + '%'; bar.style.background = colorOf(r, i);
+    track.appendChild(bar);
+    const v = document.createElement('span'); v.className = 'v'; v.textContent = r.label;
+    row.append(name, track, v); el.appendChild(row);
+  });
+};
+dash.draw('proj', (el) => {
+  const rs = dash.data('projmix').data.filter((r) => r.scope === (WL.day || 'all')).sort((a, b) => b.busy_h - a.busy_h);
+  const names = Array.from(new Set(dash.data('projmix').data.map((r) => r.project))).sort();
+  WL.bars(el, rs.map((r) => ({name: r.project, value: r.busy_h, label: `${r.busy_h} h · ${r.prompts} prompts`})),
+    (r) => WL.colors[names.indexOf(r.name) % WL.colors.length]);
+});
+dash.draw('jobkinds', (el) => {
+  const rs = d3.rollups(WL.jobsOn(WL.day), (v) => ({n: v.length, m: d3.sum(v, (j) => WL.jobMinutesIn(j, WL.day))}), WL.jobKind)
+    .map(([name, v]) => ({name, value: v.m, label: `${d3.format('.1f')(v.m / 60)} h · ${v.n} jobs`})).sort((a, b) => b.value - a.value);
+  WL.bars(el, rs, (r, i) => WL.colors[(i + 1) % WL.colors.length]);
+});
+WL.rowsInto = (tb, rows, cols, empty) => {
+  tb.replaceChildren();
+  if (!rows.length) { const tr = tb.insertRow(); const td = tr.insertCell(); td.colSpan = cols.length; td.className = 'wl-empty'; td.textContent = empty; return; }
+  rows.forEach((r) => {
+    const tr = tb.insertRow();
+    cols.forEach(([get, cls]) => { const td = tr.insertCell(); if (cls) td.className = cls; const v = get(r); if (v instanceof Node) td.appendChild(v); else td.textContent = v; });
+  });
+};
+dash.draw('jobtable', (tb) => {
+  const pill = (j) => { const s = document.createElement('span'); s.className = 'wl-pill' + (/fail|crash|error/i.test(j.state) ? ' bad' : ''); s.textContent = j.state || '—'; return s; };
+  const t = (s) => (WL.day && s.slice(0, 10) === WL.day) ? s.slice(11) : `${WL.fmtDay(s.slice(0, 10))} ${s.slice(11)}`;
+  WL.rowsInto(tb, [...WL.jobsOn(WL.day)].reverse(), [[(j) => t(j.start), 'when'], [(j) => t(j.end), 'when'], [(j) => j.name], [WL.jobKind],
+    [(j) => d3.format(',')(j.minutes), 'num'], [pill]], 'No background jobs recorded for this day.');
+});
+dash.draw('sess', (tb) => {
+  let rs = DATA.sessions;
+  if (WL.day) rs = rs.filter((r) => r.date === WL.day);
+  WL.rowsInto(tb, [...rs].reverse(), [[(r) => WL.fmtDay(r.date), 'when'], [(r) => r.start, 'when'], [(r) => r.end, 'when'], [(r) => r.title],
+    [(r) => r.project], [(r) => r.prompts, 'num'], [(r) => r.busy_min, 'num'], [(r) => r.tool_calls, 'num']], 'No conversations started on this day.');
+});
+
+dash.draw('days', (el) => {
+  el.replaceChildren();
+  const rows = DATA.daily.map((r) => ({date: r.date, busy: +r.busy_min / 60, eng: +r.engaged_min / 60, idle: +r.idle_min / 60, prompts: +r.prompts, first: r.first_activity, last: r.last_activity}));
+  const W = Math.max(280, el.clientWidth || 600), H = 240, m = {t: 10, r: 6, b: 26, l: 36};
+  const x = d3.scaleBand(rows.map((r) => r.date), [m.l, W - m.r]).padding(0.18);
+  const y = d3.scaleLinear([0, d3.max(rows, (r) => r.eng + r.idle) || 1], [H - m.b, m.t]).nice();
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Hours per day: Claude busy, you reading and typing, idle');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + 'h')).call(WL.grid);
+  const every = Math.max(1, Math.ceil(rows.length / Math.max(3, Math.floor((W - m.l) / 56))));
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`)
+    .call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickValues(rows.map((r) => r.date).filter((d, i) => (rows.length - 1 - i) % every === 0)).tickFormat((d) => d3.timeFormat('%-d %b')(WL.parse(d))))
+    .call((g) => g.select('.domain').style('stroke', 'var(--line)'));
+  const sel = WL.day;
+  [[(r) => 0, (r) => r.busy, 'var(--c-busy)'], [(r) => r.busy, (r) => r.eng, 'var(--c-you)'], [(r) => r.eng, (r) => r.eng + r.idle, 'var(--c-idle)']].forEach(([a, b, c]) => {
+    svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.date)).attr('width', x.bandwidth())
+      .attr('y', (r) => y(b(r))).attr('height', (r) => Math.max(0, y(a(r)) - y(b(r)))).style('fill', c)
+      .style('opacity', (r) => (!sel || r.date === sel) ? 1 : 0.3);
+  });
+  const tip = WL.tip(el), h1 = d3.format('.1f');
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('class', 'wl-hit')
+    .attr('x', (r) => x(r.date) - x.step() * x.paddingInner() / 2).attr('width', x.step()).attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('mousemove', (ev, r) => WL.showTip(el, tip, ev, WL.fmtDay(r.date), r.prompts ? [`Claude busy ${h1(r.busy)} h`, `Engaged ${h1(r.eng)} h`, `Idle ${h1(r.idle)} h`, `${r.prompts} prompts · ${r.first}–${r.last}`] : ['No work with Claude']))
+    .on('mouseleave', () => { tip.hidden = true; })
+    .on('click', (ev, r) => WL.setDay(sel === r.date ? null : r.date));
+});
+
+dash.draw('hours', (el) => {
+  el.replaceChildren();
+  const num = WL.num, sel = WL.day;
+  let rows;
+  if (sel) {
+    rows = DATA.hourly.filter((r) => r.date === sel).map((r) => ({h: +r.hour, busy: +r.busy_min, cpu: num(r.cpu_avg), gpu: num(r.gpu_avg), cpuPeak: num(r.cpu_peak), gpuPeak: num(r.gpu_peak), ram: num(r.ram_used_gb)}));
+  } else {
+    const n = WL.activeDays().length || 1;
+    rows = d3.range(24).map((h) => {
+      const hs = DATA.hourly.filter((r) => +r.hour === h);
+      const mean = (k) => { const v = hs.map((r) => num(r[k])).filter((x) => x !== null); return v.length ? d3.mean(v) : null; };
+      return {h, busy: d3.sum(hs, (r) => +r.busy_min) / n, cpu: mean('cpu_avg'), gpu: mean('gpu_avg'), cpuPeak: null, gpuPeak: null, ram: mean('ram_used_gb')};
+    });
+  }
+  const W = Math.max(280, el.clientWidth || 600), H = 230, m = {t: 10, r: 40, b: 26, l: 36};
+  const x = d3.scaleBand(d3.range(24), [m.l, W - m.r]).padding(0.15);
+  const y = d3.scaleLinear([0, 60], [H - m.b, m.t]), y2 = d3.scaleLinear([0, 100], [H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Claude busy minutes per hour with CPU and GPU load');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues([0, 15, 30, 45, 60]).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + 'm')).call(WL.grid);
+  svg.append('g').attr('transform', `translate(${W - m.r},0)`).call(d3.axisRight(y2).tickValues([0, 50, 100]).tickSize(0).tickPadding(6).tickFormat((v) => v + '%')).call((g) => g.select('.domain').remove());
+  const step = W < 460 ? 6 : 3;
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickValues(d3.range(0, 24, step)).tickFormat((h) => String(h).padStart(2, '0') + ':00')).call((g) => g.select('.domain').style('stroke', 'var(--line)'));
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.h)).attr('width', x.bandwidth())
+    .attr('y', (r) => y(Math.min(60, r.busy))).attr('height', (r) => y(0) - y(Math.min(60, r.busy))).style('fill', 'var(--c-busy)').style('opacity', 0.85);
+  [['cpu', 'var(--c-cpu)'], ['gpu', 'var(--c-gpu)']].forEach(([k, c]) => {
+    svg.append('path').datum(rows).attr('d', d3.line().defined((r) => r[k] !== null).x((r) => x(r.h) + x.bandwidth() / 2).y((r) => y2(r[k])))
+      .style('fill', 'none').style('stroke', c).style('stroke-width', 2);
+    svg.append('g').selectAll('circle').data(rows.filter((r) => r[k] !== null)).join('circle')
+      .attr('cx', (r) => x(r.h) + x.bandwidth() / 2).attr('cy', (r) => y2(r[k])).attr('r', 3).style('fill', c);
+  });
+  const tip = WL.tip(el), f0 = d3.format('.0f');
+  svg.append('g').selectAll('rect').data(rows).join('rect').attr('x', (r) => x(r.h) - x.step() * x.paddingInner() / 2).attr('width', x.step())
+    .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('mousemove', (ev, r) => {
+      const lines = [`Claude busy ${f0(r.busy)} min${sel ? '' : ' (average)'}`];
+      lines.push(r.cpu !== null ? `CPU ${f0(r.cpu)}%${r.cpuPeak !== null ? ` (peak ${f0(r.cpuPeak)}%)` : ''}` : 'CPU not recorded');
+      lines.push(r.gpu !== null ? `GPU ${f0(r.gpu)}%${r.gpuPeak !== null ? ` (peak ${f0(r.gpuPeak)}%)` : ''}` : 'GPU not recorded');
+      if (r.ram !== null) lines.push(`RAM in use ${d3.format('.1f')(r.ram)} GB`);
+      WL.showTip(el, tip, ev, `${String(r.h).padStart(2, '0')}:00–${String(r.h).padStart(2, '0')}:59`, lines);
+    })
+    .on('mouseleave', () => { tip.hidden = true; });
+});
+
+dash.draw('minutes', (el) => {
+  el.replaceChildren();
+  const rows = (DATA.minutes[WL.day] || []).map((r) => ({t: +r[0].slice(0, 2) * 60 + +r[0].slice(3), clock: r[0], cpu: r[1], gpu: r[2], ram: r[3]}));
+  const jobs = WL.jobsOn(WL.day).map((j) => {
+    const toMin = (s) => s.slice(0, 10) < WL.day ? 0 : (s.slice(0, 10) > WL.day ? 1440 : +s.slice(11, 13) * 60 + +s.slice(14, 16));
+    return {name: j.name, a: toMin(j.start), b: Math.max(toMin(j.start) + 1, toMin(j.end))};
+  });
+  if (!rows.length && !jobs.length) { const p = document.createElement('div'); p.className = 'wl-empty'; p.textContent = 'Nothing recorded this day: Khaltron records CPU and GPU only while it runs, starting 14 Nov 2026.'; el.appendChild(p); return; }
+  const W = Math.max(280, el.clientWidth || 600), H = 220, m = {t: 10, r: 10, b: 26, l: 40};
+  const x = d3.scaleLinear([0, 1440], [m.l, W - m.r]), y = d3.scaleLinear([0, 100], [H - m.b, m.t]);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'CPU and GPU load each minute of the day, with background jobs shaded');
+  svg.append('g').selectAll('rect').data(jobs).join('rect').attr('x', (j) => x(j.a)).attr('width', (j) => Math.max(1, x(j.b) - x(j.a)))
+    .attr('y', m.t).attr('height', H - m.t - m.b).style('fill', 'var(--laser-dark)').style('opacity', 0.35);
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickValues([0, 25, 50, 75, 100]).tickSize(-(W - m.l - m.r)).tickFormat((v) => v + '%')).call(WL.grid);
+  const step = W < 460 ? 360 : 180;
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(8).tickValues(d3.range(0, 1441, step)).tickFormat((t) => String(Math.floor(t / 60) % 24 === 0 && t ? 24 : Math.floor(t / 60)).padStart(2, '0') + ':00')).call((g) => g.select('.domain').style('stroke', 'var(--line)'));
+  [['cpu', 'var(--c-cpu)'], ['gpu', 'var(--c-gpu)']].forEach(([k, c]) => {
+    svg.append('path').datum(rows).attr('d', d3.line().defined((r, i) => r[k] !== null && (i === 0 || r.t - rows[i - 1].t <= 3)).x((r) => x(r.t)).y((r) => y(r[k])))
+      .style('fill', 'none').style('stroke', c).style('stroke-width', 1.4);
+  });
+  const tip = WL.tip(el);
+  const bis = d3.bisector((r) => r.t).center;
+  svg.append('rect').attr('x', m.l).attr('y', m.t).attr('width', W - m.l - m.r).attr('height', H - m.t - m.b).style('fill', 'transparent')
+    .on('mousemove', (ev) => {
+      const t = x.invert(d3.pointer(ev)[0]);
+      const r = rows.length ? rows[bis(rows, t)] : null;
+      const here = jobs.filter((j) => j.a <= t && t <= j.b).map((j) => 'Job: ' + j.name);
+      const lines = r && Math.abs(r.t - t) < 10 ? [`CPU ${r.cpu ?? '—'}%`, `GPU ${r.gpu ?? '—'}%`, `RAM ${r.ram ?? '—'} GB`] : ['Not recorded'];
+      const clock = r && Math.abs(r.t - t) < 10 ? r.clock : `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+      WL.showTip(el, tip, ev, clock, lines.concat(here.slice(0, 3)));
+    })
+    .on('mouseleave', () => { tip.hidden = true; });
+});
+
+dash.draw('heat', (el) => {
+  el.replaceChildren();
+  const sel = WL.day;
+  const dates = Array.from(new Set(DATA.hourly.map((r) => r.date))).reverse();
+  const cell = new Map(DATA.hourly.map((r) => [r.date + '|' + r.hour, r]));
+  const W = Math.max(280, el.clientWidth || 600), m = {t: 4, r: 4, b: 22, l: 84}, rowH = 16, H = m.t + m.b + dates.length * rowH;
+  const x = d3.scaleBand(d3.range(24), [m.l, W - m.r]).padding(0.08), y = d3.scaleBand(dates, [m.t, H - m.b]).padding(0.12);
+  const svg = d3.select(el).append('svg').attr('width', '100%').attr('viewBox', `0 0 ${W} ${H}`).attr('role', 'img').attr('aria-label', 'Days by hour; brighter squares mean Claude was busy more of that hour');
+  svg.append('g').attr('transform', `translate(${m.l},0)`).call(d3.axisLeft(y).tickSize(0).tickPadding(6).tickFormat(WL.fmtDay)).call((g) => g.select('.domain').remove())
+    .selectAll('text').style('fill', (d) => d === sel ? 'var(--laser)' : null);
+  const step = W < 460 ? 6 : 3;
+  svg.append('g').attr('transform', `translate(0,${H - m.b})`).call(d3.axisBottom(x).tickSize(0).tickPadding(6).tickValues(d3.range(0, 24, step)).tickFormat((h) => String(h).padStart(2, '0'))).call((g) => g.select('.domain').remove());
+  const cells = [];
+  dates.forEach((d) => d3.range(24).forEach((h) => { const r = cell.get(d + '|' + h); cells.push({d, h, busy: r ? +r.busy_min : 0, eng: r ? +r.engaged_min : 0, cpu: r ? WL.num(r.cpu_avg) : null}); }));
+  svg.append('g').selectAll('rect').data(cells).join('rect').attr('x', (c) => x(c.h)).attr('y', (c) => y(c.d)).attr('width', x.bandwidth()).attr('height', y.bandwidth()).attr('rx', 2)
+    .style('fill', (c) => c.busy > 0 ? 'var(--c-busy)' : 'var(--line)').style('fill-opacity', (c) => c.busy > 0 ? 0.15 + 0.85 * Math.min(1, c.busy / 45) : 0.6)
+    .style('stroke', (c) => c.d === sel ? 'var(--laser)' : 'none');
+  const tip = WL.tip(el);
+  svg.append('g').selectAll('rect').data(cells).join('rect').attr('class', 'wl-hit').attr('x', (c) => x(c.h)).attr('y', (c) => y(c.d)).attr('width', x.step()).attr('height', y.step()).style('fill', 'transparent')
+    .on('mousemove', (ev, c) => WL.showTip(el, tip, ev, `${WL.fmtDay(c.d)}, ${String(c.h).padStart(2, '0')}:00`, [`Claude busy ${Math.round(c.busy)} min`, `Engaged ${Math.round(c.eng)} min`].concat(c.cpu !== null ? [`CPU ${Math.round(c.cpu)}%`] : [])))
+    .on('mouseleave', () => { tip.hidden = true; })
+    .on('click', (ev, c) => WL.setDay(sel === c.d ? null : c.d));
+});
+
+dash.start();
+</script>
+</body>
+</html>

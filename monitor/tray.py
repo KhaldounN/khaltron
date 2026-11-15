@@ -17,6 +17,7 @@ class Tray:
         self.results, self.app_ref = results_queue, app_ref
         menu = pystray.Menu(
             pystray.MenuItem(f"Show {theme.NAME}", lambda: self.results.put(("show", None)), default=True),
+            pystray.MenuItem("Analytics (last 30 days)", lambda: self.results.put(("analytics", None))),
             pystray.MenuItem("Gaming mode", lambda: self.results.put(("gaming", None)),
                              checked=lambda _: gaming.is_on()),
             pystray.MenuItem("Development mode", lambda: self.results.put(("devmode", None)),
