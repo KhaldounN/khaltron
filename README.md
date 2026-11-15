@@ -11,6 +11,15 @@ then lets everything carry on where it left off when you're done.
 
 ![Khaltron 9000's Overview: a one-line briefing, RAM / CPU / jobs cards, the running jobs, what is next, and where the PC's power goes](assets/screenshot.png)
 
+**The header's three looks:** cyan while it watches, red in gaming mode, yellow in development mode.
+
+![Monitor mode: the raccoon lit cyan, every card MONITORED](docs/images/header-monitor.png)
+![Gaming mode: the raccoon lit red, the background apps it froze marked PAUSED](docs/images/header-gaming.png)
+![Development mode: the raccoon lit yellow, DEV MODE: ON](docs/images/header-dev.png)
+
+**More pictures:** [the whole window and the three looks explained](docs/screenshots.md) ·
+[the Analytics page](docs/analytics.md)
+
 ## Features at a glance
 
 **See what's going on**
@@ -38,6 +47,11 @@ then lets everything carry on where it left off when you're done.
 - **One click** on the header's DEV MODE button (or Ctrl+Alt+D) puts your work first: Claude and everything it
   runs, your terminal, VS Code and Stable Diffusion get high priority; background jobs are frozen; other apps keep
   running, lowered. The raccoon turns yellow and a short run of digital chirps plays.
+
+**Analytics** ([see it](docs/analytics.md))
+- **One click** builds a page of your last 30 days: how long Claude Code worked for you and on what, CPU and GPU load
+  (by the hour, or minute by minute for one day), idle time, and the background jobs your PC ran.
+- One offline file on your PC; nothing is sent anywhere.
 
 **Stays out of your way**
 - Lives in the tray by the clock and can start with Windows.
