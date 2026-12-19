@@ -1,5 +1,15 @@
 # Khaltron 9000
 
+[![Latest release](https://img.shields.io/github/v/release/KhaldounN/khaltron)](https://github.com/KhaldounN/khaltron/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/KhaldounN/khaltron/total)](https://github.com/KhaldounN/khaltron/releases)
+[![Stars](https://img.shields.io/github/stars/KhaldounN/khaltron)](https://github.com/KhaldounN/khaltron/stargazers)
+[![License: MIT](https://img.shields.io/github/license/KhaldounN/khaltron)](LICENSE)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D4)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB)
+
+**[Download the latest version (zip)](https://github.com/KhaldounN/khaltron/releases/latest)** ·
+[Install](#install) · [Pictures](docs/screenshots.md)
+
 **Khaltron 9000 is a free Windows desktop app that keeps an eye on everything running in the background of your
 PC, and hands the PC back to you when you want to play.**
 
@@ -117,6 +127,12 @@ use it, change it, and have fun with it. (This is also the **About** tab in the 
 - Python 3.11 or newer (with tkinter, which the standard Windows installer includes)
 
 ## Install
+
+**Without git:** download the zip from the
+[latest release](https://github.com/KhaldounN/khaltron/releases/latest), unzip it anywhere, open PowerShell in that
+folder and run `powershell -ExecutionPolicy Bypass -File install.ps1`.
+
+**With git:**
 
 ```powershell
 git clone https://github.com/KhaldounN/khaltron.git
