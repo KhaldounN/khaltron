@@ -89,6 +89,8 @@ def _resolve(waits: list[str], entries: list[dict]) -> list[str]:
             pending = [e for e in entries if e.get("state") in (WAITING, RUNNING)]
             if pending:
                 out.append(f"job:{pending[-1]['id']}")
+        elif any(e.get("id") == wait for e in entries):  # a bare job id ("--after 7302cb") means that job
+            out.append(f"job:{wait}")
         elif wait:
             out.append(wait)
     return out

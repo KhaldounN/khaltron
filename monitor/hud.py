@@ -317,7 +317,7 @@ class ViewSwitch(tk.Frame):
         super().__init__(parent, bg=theme.LINE, padx=1, pady=1)
         self.on_change, self.labels, self.current = on_change, {}, None
         for view in views:
-            label = tk.Label(self, text=view.upper(), font=(theme.FONT, 9, "bold"), padx=16, pady=5, cursor="hand2")
+            label = tk.Label(self, text=view.upper(), font=(theme.FONT, 9, "bold"), padx=11, pady=5, cursor="hand2")
             label.pack(side="left", padx=(0 if not self.labels else 1, 0))
             label.bind("<Button-1>", lambda e, v=view: self.on_change(v))
             self.labels[view] = label
@@ -354,7 +354,7 @@ class Briefing(tk.Frame):
         self.shown = (chip, colour, sentence)
         self.chip.configure(text=chip, bg=colour, fg=theme.BG)
         self.sentence.configure(text=sentence)
-        self.sentence.configure(wraplength=max(240, self.winfo_width() - 110))
+        self.sentence.configure(wraplength=max(100, self.winfo_width() - 110))  # never wider than its room (it clipped)
 
 
 class NextList(tk.Frame):
