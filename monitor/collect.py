@@ -7,8 +7,8 @@ from dataclasses import dataclass, field
 
 from . import appcontrol, planned, startup
 from .config import BOOK, CONFIG
-from .model import Job
-from .sources import book_library, book_main, book_stage2, processes, programs, scheduled
+from .model import DONE, FAILED, RUNNING, WAITING, Job
+from .sources import book_library, book_main, book_stage2, myjobs, pipelines, processes, programs, scheduled
 from .sources import health as health_source
 
 
@@ -29,12 +29,59 @@ class State:
     samples: dict = field(default_factory=dict)   # this refresh's process sample (pid -> programs.Sample)
     controls: dict = field(default_factory=dict)  # program name -> appcontrol.Control (what its buttons may do)
     startup: list = field(default_factory=list)   # [(startup.StartupApp, RAM it uses now or None)]
+    pipelines: list[Job] = field(default_factory=list)  # Art & pipelines tab (sources/pipelines.py), every 5 min
+    board: myjobs.Board | None = None  # the My work page (sources/myjobs.py)
     taken: float = 0.0
 
 
 _tasks: tuple[float, list[Job]] = (0.0, [])
 _startup: list | None = None  # the Startup apps tab's rows, re-read on the slow refresh
 _reading = threading.Event()  # a scheduled-task reading is under way
+_pipes: tuple[float, list[Job], str] = (0.0, [], "")  # (when, rows, problem) of the last pipelines reading
+_piping = threading.Event()
+
+
+def _read_pipelines():
+    """The Art & pipelines rows (sources/pipelines.py): in its own thread, so a refresh never waits for it."""
+    global _pipes
+    try:
+        _pipes = (time.time(), pipelines.read(CONFIG.get("pipelines") or {}), "")
+    except Exception:  # noqa: BLE001 - keep the last reading, say why in Problems, try again next interval
+        _pipes = (time.time(), _pipes[1], traceback.format_exc(limit=2).strip().splitlines()[-1])
+    finally:
+        _piping.clear()
+
+
+def refresh_pipelines_soon() -> None:
+    global _pipes
+    _pipes = (0.0, _pipes[1], _pipes[2])
+
+
+# My work (sources/myjobs.py): the status folder and the GPU queue, read every myjobs_refresh_seconds while the
+# window shows that page (my_fast, set by the window), every myjobs_hidden_seconds otherwise; in a thread of its own
+# like the pipelines (the first reading is made in the refresh itself, so jobs already running don't "start" later)
+my_fast = False
+_my: tuple[float, list[Job], myjobs.Gpu, str] = (0.0, [], myjobs.Gpu(), "")
+_my_reading = threading.Event()
+_my_reader: myjobs.Reader | None = None
+
+
+def _read_myjobs(alive):
+    global _my, _my_reader
+    try:
+        if _my_reader is None:
+            _my_reader = myjobs.Reader(CONFIG.get("myjobs_folder"), CONFIG.get("myjobs_gpu_queue"))
+        rows, gpu = _my_reader.read(alive)
+        _my = (time.time(), rows, gpu, "")
+    except Exception:  # noqa: BLE001 - keep the last reading, say why in Problems
+        _my = (time.time(), _my[1], _my[2], traceback.format_exc(limit=2).strip().splitlines()[-1])
+    finally:
+        _my_reading.clear()
+
+
+def refresh_myjobs_soon() -> None:
+    global _my
+    _my = (0.0, _my[1], _my[2], _my[3])
 
 
 def _read_tasks():
@@ -135,5 +182,34 @@ def collect(slow: bool = False) -> State:
         _reading.set()
         threading.Thread(target=_read_tasks, daemon=True).start()
     state.tasks = _tasks[1]
+    # art studio, 3D and dubbing pipelines: every pipelines_refresh_seconds (300), in a thread of its own
+    if time.time() - _pipes[0] >= CONFIG.get("pipelines_refresh_seconds", 300) and not _piping.is_set():
+        _piping.set()
+        threading.Thread(target=_read_pipelines, daemon=True).start()
+    state.pipelines = _pipes[1]
+    if _pipes[2]:
+        state.errors.append(f"pipelines: {_pipes[2]}")
+    state.running = state.running + [j for j in _pipes[1] if j.state == RUNNING]
+    # queued studio work goes after Khaltron's own queue in "Next up" (Overview) and "Up next" (Details)
+    state.waiting = state.waiting + [j for j in _pipes[1] if j.state == WAITING and j.source == "Game Studio"]
+    # My work: status files merged with everything above (they win over older rows for the same work)
+    every = CONFIG.get("myjobs_refresh_seconds", 5) if my_fast else CONFIG.get("myjobs_hidden_seconds", 30)
+    if time.time() - _my[0] >= every and not _my_reading.is_set():
+        _my_reading.set()
+        alive = frozenset(taken) if taken else None
+        if _my[0] == 0.0 and _my_reader is None:
+            _read_myjobs(alive)
+        else:
+            threading.Thread(target=_read_myjobs, args=(alive,), daemon=True).start()
+    if _my[3]:
+        state.errors.append(f"my work: {_my[3]}")
+    ended = [j for j in _pipes[1] if j.state in (DONE, FAILED)]
+    board = state.board = myjobs.board(_my[1], _my[2], state.running, state.waiting, state.finished + ended)
+    # the status files' jobs count everywhere (Overview, the tray tooltip, notifications)
+    state.running = board.now
+    state.waiting = state.waiting + [j for j in _my[1] if j.state == WAITING]
+    known = {j.id for j in state.finished}
+    state.finished = sorted(state.finished + [j for j in board.done if j.id.startswith("js:") and j.id not in known],
+                            key=lambda j: j.finished or 0, reverse=True)[:40]
     state.taken = time.time() - began
     return state

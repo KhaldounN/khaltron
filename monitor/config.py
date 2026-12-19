@@ -16,6 +16,16 @@ DEFAULTS = {
     "hidden_refresh_seconds": 6,    # ... while it is hidden in the tray (alerts still come; nothing is redrawn)
     "slow_refresh_seconds": 60,     # the library count (slower to read)
     "tasks_refresh_seconds": 600,   # the scheduled tasks (a ~6 s PowerShell call, in its own thread)
+    "pipelines_refresh_seconds": 300,  # the Art & pipelines tab (game studio, 3D models, dubbing): files only
+    # which pipelines to show (sources/pipelines.py says what each key takes); empty = the tab stays empty
+    "pipelines": {},
+    # the My work page (sources/myjobs.py): the folder your jobs write their status files to, and the GPU queue's
+    # state folder (lease.json + waiting/; empty = no GPU line). Checked every myjobs_refresh_seconds while you look
+    # at the page, every myjobs_hidden_seconds otherwise (finish notifications still come)
+    "myjobs_folder": str(STATE / "job-status"),
+    "myjobs_gpu_queue": "",
+    "myjobs_refresh_seconds": 5,
+    "myjobs_hidden_seconds": 30,
     "low_memory_mb": 1500,          # below this the memory bar turns red and a warning pops up (stage 2's own limit)
     "memory_pause_mb": 1024,        # a running job of yours is frozen while less RAM than this is free (0 = never)
     "memory_resume_mb": 3072,       # ... and woken again once this much is free
