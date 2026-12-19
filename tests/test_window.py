@@ -60,6 +60,15 @@ def test_the_lite_look_and_every_view_switch(window):
     app.set_lite(True)
     assert app.header.lite
     app.set_lite(False)
-    for view in ("Details", "About", "Overview"):
+    for view in ("Details", "About", "Overview", "My work"):
         app.show_view(view)
         root.update()
+
+
+def test_my_work_is_the_first_page_and_draws(window):
+    root, app = window
+    assert app.view == "My work"
+    app.visible = True
+    app.draw(collect(False))
+    root.update()
+    assert app.mywork.tree.exists("sec:now") and app.mywork.gpu.cget("text").startswith("GPU:")

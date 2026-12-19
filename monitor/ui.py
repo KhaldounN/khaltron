@@ -11,6 +11,8 @@ from tkinter import filedialog, messagebox, ttk
 from . import actions, alerts, autogame, devmode, gaming, memguard, planned, runner, startup, theme
 from .hud import Briefing, NextList, RunningPanel, Section, StatCard, ViewSwitch
 from .about import AboutPage
+from .myjobs_page import MyJobsPage
+from . import collect as collect_module
 from .hunter import KhaltronHeader, card_for
 from .collect import State, collect
 from .sources import gpu as gpu_source
@@ -217,7 +219,7 @@ class App:
         # the toolbar: which view (left); gaming mode, hide, the control menu (right)
         top = ttk.Frame(outer)
         top.pack(fill="x")
-        self.view_switch = ViewSwitch(top, ["Overview", "Details", "About"], self.show_view)
+        self.view_switch = ViewSwitch(top, ["My work", "Overview", "Details", "About"], self.show_view)
         self.view_switch.pack(side="left")
         start = ttk.Menubutton(top, text="Start / control")
         menu = tk.Menu(start, tearoff=False)
@@ -288,6 +290,11 @@ class App:
         self.running_title.pack(fill="x", pady=(10, 6))
         self.running = RunningPanel(overview, self)
         self.running.pack(fill="x")
+        # Now running shows the top 3 of My work; the rest are a click away
+        self.running_more = tk.Label(overview, text="", font=(theme.FONT, 9, "bold"), fg=theme.LASER, bg=theme.BG,
+                                     cursor="hand2", anchor="w")
+        self.running_more.pack(fill="x")
+        self.running_more.bind("<Button-1>", lambda e: self.show_view("My work"))
         bottom = ttk.Frame(overview)
         bottom.pack(fill="both", expand=True, pady=(6, 0))
         left = ttk.Frame(bottom)
@@ -326,8 +333,11 @@ class App:
         self.startup = Table(tabs, self, [("name", "App", 250), ("state", "At login", 90), ("where", "Set in", 190),
                                           ("memory", "Running now", 100), ("step", "Starts", 420)],
                              ["startup_off", "startup_on"], height=8)
+        self.pipes = Table(tabs, self, [("source", "Pipeline", 110), ("name", "Job", 330), ("state", "State", 80),
+                                        ("step", "Details", 420), ("when", "When", 110)], ["log", "folder"], height=8)
         self.problems = tk.Text(tabs, height=6, wrap="word", font=(theme.MONO, 9), relief="flat", bg=theme.PANEL,
                                 fg=theme.MUTED, insertbackground=theme.LASER, padx=10, pady=8, highlightthickness=0)
+        tabs.add(self.pipes, text="Art & pipelines")
         tabs.add(self.apps, text="Programs on this PC")
         tabs.add(self.startup, text="Startup apps")
         tabs.add(self.finished, text="Finished")
@@ -337,16 +347,31 @@ class App:
         panes.add(tabs, weight=3)
         # ABOUT: who made it and why
         self.about = AboutPage(views)
-        self.show_view("Overview")
+        # MY WORK: every job you started (sources/myjobs.py), the first page
+        self.mywork = MyJobsPage(views, self)
+        self.show_view("My work")
 
 
     def show_view(self, view: str):
-        """Overview (simple, the default), Details (every table) or About (who made it and why)."""
+        """My work (the default: every job you started), Overview (simple), Details (every table) or About."""
         self.view_switch.select(view)
-        pages = {"Overview": self.overview, "Details": self.details, "About": self.about}
+        pages = {"My work": self.mywork, "Overview": self.overview, "Details": self.details, "About": self.about}
         for page in pages.values():
             page.pack_forget()
         pages[view].pack(fill="both", expand=True)
+        self.view = view
+        self._my_speed()
+        if view == "My work" and getattr(self, "board_waiting", None) is not None:
+            self.mywork.show(self.board_waiting)
+            self.board_waiting = None
+
+    def _my_speed(self):
+        """My work is checked every 5 s while you look at it, every 30 s otherwise (collect.py)."""
+        fast = self.visible and getattr(self, "view", "") == "My work"
+        if fast and not collect_module.my_fast:
+            collect_module.refresh_myjobs_soon()
+            self.wake.set()
+        collect_module.my_fast = fast
 
     def brand(self):
         """The header, after the owner's design (khaltron-header.css): the robot watching the six busiest programs
@@ -364,6 +389,8 @@ class App:
             slow = time.time() - last_slow >= CONFIG["slow_refresh_seconds"]
             if slow:
                 last_slow = time.time()
+            # My work: checked fast only while the window is shown on that page
+            collect_module.my_fast = self.visible and getattr(self, "view", "") == "My work"
             try:
                 state = collect(slow)
             except Exception as error:  # noqa: BLE001
@@ -567,6 +594,8 @@ class App:
                          "memory goes to your work (the header's DEV MODE button switches it off).")
         if state.stage2_paused and any(j.source == "Stage 2" for j in state.waiting):
             flags.append("Stage 2 is paused (Start / control > Resume stage 2).")
+        if any(j.source == "Game Studio" and j.state == STOPPED for j in state.pipelines if not j.finished):
+            flags.append("The Game Studio has work queued but its runner is not running (start run-studio.bat).")
         if state.queue_paused:
             flags.append("The planned queue is paused (Start / control > Resume the planned queue).")
         paused_apps = [name for name, c in state.controls.items() if c.paused]
@@ -576,7 +605,13 @@ class App:
             flags.append("Memory is low: a new job may be ended by Windows.")
         self.flags.configure(text="   ".join(flags))
 
-        self.running.show(state.running, now)
+        self.running.show(state.running[:3], now)
+        more = len(state.running) - 3
+        self.running_more.configure(text=f"+ {more} more running  ▸  see My work" if more > 0 else "")
+        if self.view == "My work":
+            self.mywork.show(state.board)
+        else:
+            self.board_waiting = state.board
         self.next_list.show(state.waiting)
         self.next_title.count(len(state.waiting))
         held = (read_json(gaming.FLAG, {}) or {}) if playing else {}
@@ -602,6 +637,10 @@ class App:
             i + 1, j.name, j.source, j.step, when(j.started)))
         history = sorted(state.finished + alerts.history(), key=lambda j: j.finished or 0, reverse=True)[:40]
         self.finished.show(history, lambda i, j: (j.name, j.source, j.state, j.step, when(j.finished)))
+        self.pipes.show(state.pipelines, lambda i, j: (
+            j.source, j.name, j.state,
+            (f"{j.progress:.0%} · " if j.progress is not None and j.state != DONE else "") + j.step,
+            when(j.finished or j.started)))
         self.tasks.show(state.tasks, lambda i, j: (j.name, j.state, j.step, when(j.started), when(j.finished)))
         self.procs.show(state.processes, lambda i, j: (
             j.name + ("  (protected)" if j.ref.get("protected") else ""), j.pid, gb(j.memory_mb),

@@ -33,6 +33,11 @@ then lets everything carry on where it left off when you're done.
 ## Features at a glance
 
 **See what's going on**
+- **My work** (the first page): every job you started, in three parts: running now (progress, time left), waiting
+  (grouped by queue), and done or failed in the last 24 hours. Any script can report in by writing one small JSON
+  status file (`monitor\sources\myjobs.py` says what goes in it).
+- **Art & pipelines** (a Details tab): long-running pipelines read from the files they already write, refreshed
+  every 5 minutes. Off until you name them under `pipelines` in `config.json`.
 - **Running jobs**: what each one is doing, its progress, its RAM and CPU, and **how long it has left** ("done ~3:05 am").
 - **What's next**: the queue of waiting jobs, and what each one is waiting for.
 - **What finished or failed**, with its log one click away.
