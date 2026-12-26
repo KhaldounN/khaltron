@@ -61,7 +61,7 @@ then lets everything carry on where it left off when you're done.
 **Development mode**
 - **One click** on the header's DEV MODE button (or Ctrl+Alt+D) puts your work first: Claude and everything it
   runs, your terminal, VS Code and Stable Diffusion get high priority; background jobs are frozen; other apps keep
-  running, lowered. The raccoon turns yellow and a short run of digital chirps plays.
+  running, lowered. The raccoon turns yellow and a short run of digital chirps plays.   g
 
 **Analytics** ([see it](docs/analytics.md))
 - **One click** builds a page of your last 30 days: how long Claude Code worked for you and on what, CPU and GPU load
